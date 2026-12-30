@@ -140,6 +140,7 @@ export interface EmailComposer {
   replyTo?: string;
   inReplyTo?: string;
   references?: string | string[];
+  messageId?: string;
 }
 
 export interface EmailAttachment {

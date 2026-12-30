@@ -872,8 +872,9 @@ export function emailTools(
       references: z.union([z.string(), z.array(z.string())]).optional().describe('References header value(s)'),
       attachments: z.array(attachmentSchema).optional().describe('Email attachments'),
       folder: z.string().optional().describe('Override the Drafts folder name (defaults to auto-detected Drafts folder)'),
+      messageId: z.string().regex(/^<?[^\s<>]+>?$/, 'messageId must not contain whitespace or angle brackets inside').optional().describe('Message-ID to give the draft, with or without angle brackets. Lets the caller find exactly this draft afterwards with imap_search_emails (messageId + folder). Generated if omitted.'),
     }
-  }, async ({ accountId: rawAccountId, accountName, to, subject, text, html, body, cc, bcc, replyTo, inReplyTo, references, attachments, folder }) => {
+  }, async ({ accountId: rawAccountId, accountName, to, subject, text, html, body, cc, bcc, replyTo, inReplyTo, references, attachments, folder, messageId }) => {
     const accountId = accountManager.resolveAccountId(rawAccountId, accountName);
     const account = await accountManager.getAccount(accountId);
     if (!account) {
@@ -892,6 +893,7 @@ export function emailTools(
       inReplyTo,
       references,
       attachments: buildAttachments(attachments as AttachmentInput[] | undefined),
+      messageId: messageId ? (messageId.startsWith('<') ? messageId : `<${messageId}>`) : undefined,
     };
 
     const rawMessage = await smtpService.composeRaw(account, emailComposer);
@@ -901,10 +903,16 @@ export function emailTools(
       throw new Error('No Drafts folder found. Tried: Drafts, Draft, INBOX.Drafts, INBOX.Draft, [Gmail]/Drafts. Pass `folder` to override.');
     }
 
-    const appended = await imapService.appendMessage(accountId, draftsFolder, rawMessage, ['\\Draft', '\\Seen']);
+    const appended = await imapService.appendMessageWithUid(accountId, draftsFolder, rawMessage, ['\\Draft', '\\Seen']);
     if (!appended) {
       throw new Error(`Failed to append draft to folder "${draftsFolder}"`);
     }
+
+    // Identify exactly this draft for the caller: the Message-ID header of the composed message, plus uid and
+    // uidValidity when the server reported them (UIDPLUS).
+    const headerEnd = rawMessage.indexOf('\r\n\r\n');
+    const head = rawMessage.subarray(0, headerEnd < 0 ? rawMessage.length : headerEnd).toString('utf8');
+    const savedMessageId = /^Message-ID:[ \t]*(?:\r?\n[ \t]+)?(<[^>\r\n]+>)/im.exec(head)?.[1];
 
     return {
       content: [{
@@ -913,6 +921,9 @@ export function emailTools(
           success: true,
           folder: draftsFolder,
           message: `Draft saved to "${draftsFolder}"`,
+          messageId: savedMessageId,
+          ...(appended.uid !== undefined ? { uid: appended.uid } : {}),
+          ...(appended.uidValidity !== undefined ? { uidValidity: appended.uidValidity } : {}),
         }, null, 2)
       }]
     };

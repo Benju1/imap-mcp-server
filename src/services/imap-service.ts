@@ -1499,13 +1499,21 @@ export class ImapService {
   }
 
   async appendMessage(accountId: string, folder: string, rawMessage: Buffer | string, flags?: string[]): Promise<boolean> {
+    return (await this.appendMessageWithUid(accountId, folder, rawMessage, flags)) !== null;
+  }
+
+  // Like appendMessage, but returns what the server reported for the new message: uid and uidValidity are
+  // present only if the server supports UIDPLUS (RFC 4315). Returns null if the append failed.
+  async appendMessageWithUid(accountId: string, folder: string, rawMessage: Buffer | string, flags?: string[]): Promise<{ uid?: number; uidValidity?: number } | null> {
     const client = await this.ensureConnected(accountId);
     try {
-      await client.append(folder, rawMessage, flags ?? []);
-      return true;
+      const res = await client.append(folder, rawMessage, flags ?? []);
+      const uid = res && typeof res.uid === 'number' ? res.uid : undefined;
+      const uidValidity = res && res.uidValidity !== undefined ? Number(res.uidValidity) : undefined;
+      return { uid, uidValidity };
     } catch (err) {
       console.error(`[IMAP] Failed to append to ${folder}:`, err instanceof Error ? err.message : err);
-      return false;
+      return null;
     }
   }
 

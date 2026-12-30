@@ -124,6 +124,7 @@ export class SmtpService {
       replyTo: email.replyTo,
       inReplyTo: email.inReplyTo,
       references: Array.isArray(email.references) ? email.references.join(' ') : email.references,
+      messageId: email.messageId,
     };
   }
 
