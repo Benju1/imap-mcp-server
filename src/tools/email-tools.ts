@@ -3,6 +3,7 @@ import { ImapService } from '../services/imap-service.js';
 import { AccountManager } from '../services/account-manager.js';
 import { SmtpService } from '../services/smtp-service.js';
 import { selectSearchFolders } from '../utils/search-folders.js';
+import { describeError } from '../utils/error-text.js';
 import type { EmailMessage } from '../types/index.js';
 import { z } from 'zod';
 import { join } from 'path';
@@ -875,58 +876,65 @@ export function emailTools(
       messageId: z.string().regex(/^(<[^\s<>]+>|[^\s<>]+)$/, 'messageId must be one token without whitespace, optionally wrapped in <>').optional().describe('Message-ID to give the draft, with or without angle brackets. Lets the caller find exactly this draft afterwards with imap_search_emails (messageId + folder). Generated if omitted.'),
     }
   }, async ({ accountId: rawAccountId, accountName, to, subject, text, html, body, cc, bcc, replyTo, inReplyTo, references, attachments, folder, messageId }) => {
-    const accountId = accountManager.resolveAccountId(rawAccountId, accountName);
-    const account = await accountManager.getAccount(accountId);
-    if (!account) {
-      throw new Error(`Account ${accountId} not found`);
+    // Phase of the work, so that an error without a message still says where it happened.
+    let phase = 'resolving the account';
+    try {
+      const accountId = accountManager.resolveAccountId(rawAccountId, accountName);
+      const account = await accountManager.getAccount(accountId);
+      if (!account) {
+        throw new Error(`Account ${accountId} not found`);
+      }
+
+      phase = 'composing the message';
+      const emailComposer = {
+        from: account.email || account.user,
+        to: to ?? '',
+        subject: subject ?? '',
+        text: text ?? body,
+        html,
+        cc,
+        bcc,
+        replyTo,
+        inReplyTo,
+        references,
+        attachments: buildAttachments(attachments as AttachmentInput[] | undefined),
+        messageId: messageId ? (messageId.startsWith('<') ? messageId : `<${messageId}>`) : undefined,
+      };
+
+      const rawMessage = await smtpService.composeRaw(account, emailComposer);
+
+      phase = 'finding the Drafts folder';
+      const draftsFolder = folder ?? await imapService.findDraftsFolder(accountId);
+      if (!draftsFolder) {
+        throw new Error('No Drafts folder found. Tried: Drafts, Draft, INBOX.Drafts, INBOX.Draft, [Gmail]/Drafts. Pass `folder` to override.');
+      }
+
+      phase = `appending to "${draftsFolder}"`;
+      const appended = await imapService.appendMessageWithUid(accountId, draftsFolder, rawMessage, ['\\Draft', '\\Seen']);
+
+      // Identify exactly this draft for the caller: the Message-ID header of the composed message, plus uid and
+      // uidValidity when imapflow reports them.
+      const headerEnd = rawMessage.indexOf('\r\n\r\n');
+      const head = rawMessage.subarray(0, headerEnd < 0 ? rawMessage.length : headerEnd).toString('utf8');
+      const savedMessageId = /^Message-ID:[ \t]*(?:\r?\n[ \t]+)?(<[^>\r\n]+>)/im.exec(head)?.[1];
+
+      return {
+        content: [{
+          type: 'text',
+          text: JSON.stringify({
+            success: true,
+            folder: draftsFolder,
+            message: `Draft saved to "${draftsFolder}"`,
+            messageId: savedMessageId,
+            ...(appended.uid !== undefined ? { uid: appended.uid } : {}),
+            ...(appended.uidValidity !== undefined ? { uidValidity: appended.uidValidity } : {}),
+          }, null, 2)
+        }]
+      };
+    } catch (err) {
+      // An error whose message is empty reaches the caller as "no text"; always give the reason we have.
+      throw new Error(`imap_save_draft failed while ${phase}: ${describeError(err)}`);
     }
-
-    const emailComposer = {
-      from: account.email || account.user,
-      to: to ?? '',
-      subject: subject ?? '',
-      text: text ?? body,
-      html,
-      cc,
-      bcc,
-      replyTo,
-      inReplyTo,
-      references,
-      attachments: buildAttachments(attachments as AttachmentInput[] | undefined),
-      messageId: messageId ? (messageId.startsWith('<') ? messageId : `<${messageId}>`) : undefined,
-    };
-
-    const rawMessage = await smtpService.composeRaw(account, emailComposer);
-
-    const draftsFolder = folder ?? await imapService.findDraftsFolder(accountId);
-    if (!draftsFolder) {
-      throw new Error('No Drafts folder found. Tried: Drafts, Draft, INBOX.Drafts, INBOX.Draft, [Gmail]/Drafts. Pass `folder` to override.');
-    }
-
-    const appended = await imapService.appendMessageWithUid(accountId, draftsFolder, rawMessage, ['\\Draft', '\\Seen']);
-    if (!appended) {
-      throw new Error(`Failed to append draft to folder "${draftsFolder}"`);
-    }
-
-    // Identify exactly this draft for the caller: the Message-ID header of the composed message, plus uid and
-    // uidValidity when the server reported them (UIDPLUS).
-    const headerEnd = rawMessage.indexOf('\r\n\r\n');
-    const head = rawMessage.subarray(0, headerEnd < 0 ? rawMessage.length : headerEnd).toString('utf8');
-    const savedMessageId = /^Message-ID:[ \t]*(?:\r?\n[ \t]+)?(<[^>\r\n]+>)/im.exec(head)?.[1];
-
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          success: true,
-          folder: draftsFolder,
-          message: `Draft saved to "${draftsFolder}"`,
-          messageId: savedMessageId,
-          ...(appended.uid !== undefined ? { uid: appended.uid } : {}),
-          ...(appended.uidValidity !== undefined ? { uidValidity: appended.uidValidity } : {}),
-        }, null, 2)
-      }]
-    };
   });
 
   // Reply to email tool

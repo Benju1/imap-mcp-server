@@ -1499,22 +1499,25 @@ export class ImapService {
   }
 
   async appendMessage(accountId: string, folder: string, rawMessage: Buffer | string, flags?: string[]): Promise<boolean> {
-    return (await this.appendMessageWithUid(accountId, folder, rawMessage, flags)) !== null;
-  }
-
-  // Like appendMessage, but returns what the server reported for the new message: uid and uidValidity are
-  // as reported by imapflow (APPENDUID with UIDPLUS, RFC 4315; otherwise imapflow looks the uid up itself). Returns null if the append failed.
-  async appendMessageWithUid(accountId: string, folder: string, rawMessage: Buffer | string, flags?: string[]): Promise<{ uid?: number; uidValidity?: number } | null> {
     const client = await this.ensureConnected(accountId);
     try {
-      const res = await client.append(folder, rawMessage, flags ?? []);
-      const uid = res && typeof res.uid === 'number' ? res.uid : undefined;
-      const uidValidity = res && res.uidValidity !== undefined ? Number(res.uidValidity) : undefined;
-      return { uid, uidValidity };
+      await client.append(folder, rawMessage, flags ?? []);
+      return true;
     } catch (err) {
       console.error(`[IMAP] Failed to append to ${folder}:`, err instanceof Error ? err.message : err);
-      return null;
+      return false;
     }
+  }
+
+  // Like appendMessage, but returns what imapflow reported for the new message (uid and uidValidity from APPENDUID
+  // with UIDPLUS, RFC 4315; otherwise imapflow looks the uid up itself) and throws on failure, so the caller can
+  // pass the reason on.
+  async appendMessageWithUid(accountId: string, folder: string, rawMessage: Buffer | string, flags?: string[]): Promise<{ uid?: number; uidValidity?: number }> {
+    const client = await this.ensureConnected(accountId);
+    const res = await client.append(folder, rawMessage, flags ?? []);
+    const uid = res && typeof res.uid === 'number' ? res.uid : undefined;
+    const uidValidity = res && res.uidValidity !== undefined ? Number(res.uidValidity) : undefined;
+    return { uid, uidValidity };
   }
 
   async testConnection(account: ImapAccount): Promise<{ success: boolean; folders?: string[]; messageCount?: number; error?: string }> {

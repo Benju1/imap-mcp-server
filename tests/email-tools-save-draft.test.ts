@@ -71,8 +71,25 @@ describe('imap_save_draft identifies the saved draft', () => {
     expect(out.message).toBe('Draft saved to "Drafts"');
   });
 
-  it('fails when the append fails', async () => {
-    mockImapService.appendMessageWithUid.mockResolvedValueOnce(null);
-    await expect(saveDraftHandler(args)).rejects.toThrow('Failed to append draft');
+  it('passes the reason of a failed append on, with the phase', async () => {
+    mockImapService.appendMessageWithUid.mockRejectedValueOnce(Object.assign(new Error('Command failed'), { responseText: 'Quota exceeded' }));
+    await expect(saveDraftHandler(args)).rejects.toThrow('imap_save_draft failed while appending to "Drafts": Command failed / Quota exceeded');
+  });
+
+  it('never throws an error without text: empty message, code, plain object, nothing', async () => {
+    const empty = Object.assign(new Error(''), { code: 'ETIMEOUT' });
+    mockImapService.appendMessageWithUid.mockRejectedValueOnce(empty);
+    await expect(saveDraftHandler(args)).rejects.toThrow('while appending to "Drafts": ETIMEOUT');
+    mockImapService.appendMessageWithUid.mockRejectedValueOnce(new Error(''));
+    await expect(saveDraftHandler(args)).rejects.toThrow('while appending to "Drafts": unknown error (Error without message)');
+    mockImapService.findDraftsFolder.mockRejectedValueOnce(undefined);
+    await expect(saveDraftHandler(args)).rejects.toThrow('while finding the Drafts folder: unknown error (nothing thrown)');
+  });
+
+  it('names the phase when the account is missing or the folder is not found', async () => {
+    mockAccountManager.getAccount.mockResolvedValueOnce(undefined);
+    await expect(saveDraftHandler(args)).rejects.toThrow('while resolving the account: Account acc1 not found');
+    mockImapService.findDraftsFolder.mockResolvedValueOnce(undefined);
+    await expect(saveDraftHandler(args)).rejects.toThrow('while finding the Drafts folder: No Drafts folder found');
   });
 });

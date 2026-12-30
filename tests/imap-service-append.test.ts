@@ -23,10 +23,9 @@ describe('ImapService.appendMessageWithUid', () => {
     expect(await svc.appendMessageWithUid('a', 'Drafts', 'x')).toEqual({ uid: undefined, uidValidity: undefined });
   });
 
-  it('returns null when the append throws', async () => {
+  it('throws the original error when the append fails', async () => {
     const svc = serviceWithAppend(async () => { throw new Error('boom'); });
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(await svc.appendMessageWithUid('a', 'Drafts', 'x')).toBeNull();
+    await expect(svc.appendMessageWithUid('a', 'Drafts', 'x')).rejects.toThrow('boom');
   });
 
   it('appendMessage keeps returning a boolean', async () => {
