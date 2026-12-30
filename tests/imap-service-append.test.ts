@@ -3,7 +3,7 @@ import { ImapService } from '../src/services/imap-service.js';
 
 function serviceWithAppend(append: (...a: any[]) => Promise<any>) {
   const svc = new ImapService();
-  (svc as any).ensureConnected = vi.fn().mockResolvedValue({ append });
+  (svc as any).ensureConnected = vi.fn().mockResolvedValue({ append, authenticated: true, usable: false });
   return svc;
 }
 
@@ -18,9 +18,10 @@ describe('ImapService.appendMessageWithUid', () => {
     expect(await svc.appendMessageWithUid('a', 'Drafts', 'x')).toEqual({ uid: undefined, uidValidity: undefined });
   });
 
-  it('keeps a falsy append result as success without ids', async () => {
+  it('throws with a reason when imapflow returns false instead of throwing (preconditions not met, connection gone)', async () => {
     const svc = serviceWithAppend(async () => false);
-    expect(await svc.appendMessageWithUid('a', 'Drafts', 'x')).toEqual({ uid: undefined, uidValidity: undefined });
+    await expect(svc.appendMessageWithUid('a', 'Drafts', 'x')).rejects.toThrow(
+      'APPEND to "Drafts" was not performed: imapflow returned no result (connection usable: false, authenticated: true), nothing was stored');
   });
 
   it('throws the original error when the append fails', async () => {

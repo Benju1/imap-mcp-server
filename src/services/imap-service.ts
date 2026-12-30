@@ -1511,12 +1511,16 @@ export class ImapService {
 
   // Like appendMessage, but returns what imapflow reported for the new message (uid and uidValidity from APPENDUID
   // with UIDPLUS, RFC 4315; otherwise imapflow looks the uid up itself) and throws on failure, so the caller can
-  // pass the reason on.
+  // pass the reason on. imapflow does not always throw: it returns false when the preconditions are not met
+  // (not authenticated or selected, connection gone), which is treated as a failure here.
   async appendMessageWithUid(accountId: string, folder: string, rawMessage: Buffer | string, flags?: string[]): Promise<{ uid?: number; uidValidity?: number }> {
     const client = await this.ensureConnected(accountId);
     const res = await client.append(folder, rawMessage, flags ?? []);
-    const uid = res && typeof res.uid === 'number' ? res.uid : undefined;
-    const uidValidity = res && res.uidValidity !== undefined ? Number(res.uidValidity) : undefined;
+    if (!res) {
+      throw new Error(`APPEND to "${folder}" was not performed: imapflow returned no result (connection usable: ${client.usable}, authenticated: ${client.authenticated}), nothing was stored`);
+    }
+    const uid = typeof res.uid === 'number' ? res.uid : undefined;
+    const uidValidity = res.uidValidity !== undefined ? Number(res.uidValidity) : undefined;
     return { uid, uidValidity };
   }
 
