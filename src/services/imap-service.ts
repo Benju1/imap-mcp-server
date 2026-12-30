@@ -1503,7 +1503,7 @@ export class ImapService {
   }
 
   // Like appendMessage, but returns what the server reported for the new message: uid and uidValidity are
-  // present only if the server supports UIDPLUS (RFC 4315). Returns null if the append failed.
+  // as reported by imapflow (APPENDUID with UIDPLUS, RFC 4315; otherwise imapflow looks the uid up itself). Returns null if the append failed.
   async appendMessageWithUid(accountId: string, folder: string, rawMessage: Buffer | string, flags?: string[]): Promise<{ uid?: number; uidValidity?: number } | null> {
     const client = await this.ensureConnected(accountId);
     try {
