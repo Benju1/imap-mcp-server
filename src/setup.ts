@@ -1,4 +1,7 @@
 import { WebUIServer } from './web/server.js';
+import { applyConnectDefaults } from './utils/net-defaults.js';
+
+applyConnectDefaults();
 import chalk from 'chalk';
 import ora from 'ora';
 import { program } from 'commander';

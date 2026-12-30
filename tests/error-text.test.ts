@@ -19,3 +19,18 @@ describe('describeError', () => {
     expect(describeError({})).toBe('unknown error (Object without message)');
   });
 });
+
+describe('describeError with AggregateError', () => {
+  it('lists the texts of the inner errors', () => {
+    const agg = new AggregateError([
+      Object.assign(new Error('connect ETIMEDOUT 1.2.3.4:993'), { code: 'ETIMEDOUT' }),
+      Object.assign(new Error('connect ENETUNREACH 2001:db8::1:993'), { code: 'ENETUNREACH' }),
+    ]);
+    expect(describeError(agg)).toContain('connect ETIMEDOUT 1.2.3.4:993');
+    expect(describeError(agg)).toContain('connect ENETUNREACH 2001:db8::1:993');
+  });
+  it('falls back to code and address when inner messages are empty', () => {
+    const agg = new AggregateError([Object.assign(new Error(''), { code: 'ETIMEDOUT', address: '1.2.3.4', port: 993 })]);
+    expect(describeError(agg)).toContain('ETIMEDOUT 1.2.3.4 993');
+  });
+});

@@ -10,6 +10,10 @@ import { ImapService } from '../services/imap-service.js';
 import { emailProviders, getProviderByEmail } from '../providers/email-providers.js';
 import { ImapAccount } from '../types/index.js';
 
+import { applyConnectDefaults } from '../utils/net-defaults.js';
+
+applyConnectDefaults();
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 

@@ -6,6 +6,9 @@ import { AccountManager } from './services/account-manager.js';
 import { SmtpService } from './services/smtp-service.js';
 import { SpamService } from './services/spam-service.js';
 import { registerTools } from './tools/index.js';
+import { applyConnectDefaults } from './utils/net-defaults.js';
+
+applyConnectDefaults();
 
 // Silence any package version output to stdout
 const originalWrite = process.stdout.write.bind(process.stdout);

@@ -13,6 +13,15 @@ export function describeError(err: unknown): string {
     if (typeof v === 'string' && v.trim() && !parts.includes(v.trim())) parts.push(v.trim());
   };
   add(e.message);
+  // AggregateError (e.g. failed connect to all addresses of a host) has an empty message; the texts are in `errors`.
+  if (Array.isArray(e.errors)) {
+    for (const sub of e.errors) {
+      if (sub && typeof sub === 'object') {
+        const se = sub as Record<string, unknown>;
+        add(typeof se.message === 'string' && se.message.trim() ? se.message : [se.code, se.address, se.port].filter(Boolean).join(' '));
+      } else add(sub);
+    }
+  }
   add(e.responseText);
   add(e.response);
   add(e.serverResponseCode);

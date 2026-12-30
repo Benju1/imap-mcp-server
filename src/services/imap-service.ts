@@ -2,6 +2,7 @@ import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { ImapAccount, EmailMessage, EmailContent, EmailBodyFormat, EmailLocation, Folder, SearchCriteria, SearchOptions, DEFAULT_BODY_MAX_LENGTH, DEFAULT_BODY_FORMAT, isSystemFlag } from '../types/index.js';
 import type { AccountManager } from './account-manager.js';
+import { describeError } from '../utils/error-text.js';
 import { htmlToMarkdown, normalizeWhitespace } from './html-to-markdown.js';
 
 /**
@@ -56,7 +57,7 @@ const IMAP_DISABLED_PATTERNS = [
  * may need to be manually enabled in the account settings.
  */
 function enrichConnectionError(error: unknown, host: string): string {
-  const originalMessage = error instanceof Error ? error.message : 'Connection failed';
+  const originalMessage = error instanceof Error ? (error.message.trim() || describeError(error)) : 'Connection failed';
 
   // Check if the error message already indicates IMAP is disabled
   const looksLikeImapDisabled = IMAP_DISABLED_PATTERNS.some(pattern => pattern.test(originalMessage));
@@ -278,7 +279,7 @@ export class ImapService {
           throw new Error('connection state missing after reconnect');
         }
       } catch (err) {
-        throw new Error(`Failed to reconnect: ${err instanceof Error ? err.message : String(err)}`);
+        throw new Error(`Failed to reconnect: ${describeError(err)}`);
       }
     }
 
