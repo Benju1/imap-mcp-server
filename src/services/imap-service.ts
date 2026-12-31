@@ -3,7 +3,7 @@ import { simpleParser } from 'mailparser';
 import { ImapAccount, EmailMessage, EmailContent, EmailBodyFormat, EmailLocation, Folder, SearchCriteria, SearchOptions, DEFAULT_BODY_MAX_LENGTH, DEFAULT_BODY_FORMAT, isSystemFlag } from '../types/index.js';
 import type { AccountManager } from './account-manager.js';
 import { describeError } from '../utils/error-text.js';
-import { isTnef, listAttachments, TNEF_NOTE } from '../utils/attachment-list.js';
+import { isTnef, listAttachments, TNEF_NOTE, uniqueNames } from '../utils/attachment-list.js';
 import { htmlToMarkdown, normalizeWhitespace } from './html-to-markdown.js';
 
 /**
@@ -646,6 +646,7 @@ export class ImapService {
 
     const textAttachmentExtensions = ['.txt', '.md', '.markdown', '.csv', '.log', '.json', '.xml', '.yml', '.yaml'];
     const pdfExtensions = ['.pdf'];
+    const attachmentNames = uniqueNames((parsed.attachments || []).map((att: any) => att.filename));
 
     // Extract all raw headers as key-value pairs
     const headers: Record<string, string | string[]> = {};
@@ -685,8 +686,8 @@ export class ImapService {
       htmlContent,
       markdownContent,
       bodyFormat,
-      attachments: await Promise.all((parsed.attachments || []).map(async (att: any) => {
-        const filename = att.filename || 'unknown';
+      attachments: await Promise.all((parsed.attachments || []).map(async (att: any, index: number) => {
+        const filename = attachmentNames[index];
         const contentType = att.contentType || 'application/octet-stream';
         const size = att.size || 0;
         const attachment = {
@@ -809,9 +810,11 @@ export class ImapService {
       }
 
       const parsed = await simpleParser(source.source);
-      const attachment = parsed.attachments?.find(
-        (att: any) => att.filename === filename || att.contentId === filename
-      );
+      const attachments: any[] = parsed.attachments || [];
+      const names = uniqueNames(attachments.map(att => att.filename));
+      const byName = names.indexOf(filename);
+      const index = byName >= 0 ? byName : attachments.findIndex(att => att.contentId === filename);
+      const attachment = attachments[index];
 
       if (!attachment) {
         throw new Error(`Attachment "${filename}" not found in email UID ${uid}`);
@@ -820,7 +823,7 @@ export class ImapService {
       return {
         content: attachment.content,
         contentType: attachment.contentType || 'application/octet-stream',
-        filename: attachment.filename || 'unknown',
+        filename: names[index],
       };
     } finally {
       if (lock) {

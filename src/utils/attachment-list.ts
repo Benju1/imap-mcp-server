@@ -6,8 +6,24 @@ export const TNEF_NOTE =
   + 'Do not report this message as having no attachment.';
 
 export function isTnef(filename?: string, contentType?: string): boolean {
-  return /^(winmail|win)\.dat$/i.test((filename ?? '').trim())
+  return /^(winmail|win)( \(\d+\))?\.dat$/i.test((filename ?? '').trim())
     || /^application\/(vnd\.)?ms-tnef$/i.test((contentType ?? '').trim());
+}
+
+/**
+ * One name per attachment, so that each can be downloaded: a repeated "a.pdf" becomes "a (2).pdf", a missing
+ * name "unknown". Listing and download both use this, in message order.
+ */
+export function uniqueNames(filenames: Array<string | undefined>): string[] {
+  const used = new Set<string>();
+  return filenames.map((filename) => {
+    const name = filename || 'unknown';
+    const dot = name.lastIndexOf('.') > 0 ? name.lastIndexOf('.') : name.length;
+    let unique = name;
+    for (let n = 2; used.has(unique); n++) unique = `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
+    used.add(unique);
+    return unique;
+  });
 }
 
 /**
@@ -37,5 +53,6 @@ export function listAttachments(structure: any): AttachmentInfo[] | undefined {
   };
 
   walk(structure);
-  return found;
+  const names = uniqueNames(found.map(a => a.filename));
+  return found.map((a, i) => ({ ...a, filename: names[i] }));
 }

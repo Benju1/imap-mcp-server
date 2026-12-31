@@ -341,6 +341,8 @@ Once configured, the IMAP MCP server provides the following tools in Claude:
   > `winmail.dat` (TNEF, Outlook rich text) carries a `note`, also in
   > `imap_get_email`: the real attachments are packed inside and not listed.
   > Download it with `imap_download_attachment` and unpack it yourself.
+  > Repeated names are listed as `a.pdf`, `a (2).pdf`; use the listed name to
+  > download.
   >
   > On some servers a "flagged"/starred message carries a custom keyword (e.g.
   > an Open-Xchange color label or Apple's `$MailFlagBit*`) instead of, or in

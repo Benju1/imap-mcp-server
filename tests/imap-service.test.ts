@@ -952,6 +952,22 @@ describe('ImapService', () => {
       expect(result.find(m => m.uid === 2)?.attachments).toBeUndefined();
     });
 
+    it('lists and downloads attachments with the same name one by one', async () => {
+      mockInstance.fetchOneMock.mockResolvedValue({ source: Buffer.from('raw'), flags: new Set() });
+      vi.mocked(simpleParser).mockResolvedValue({
+        attachments: ['one', 'two'].map(c => ({ filename: 'a.pdf', contentType: 'application/pdf', content: Buffer.from(c) })),
+      } as any);
+
+      await imapService.connect(mockAccount);
+      const names = (await imapService.getEmailContent(mockAccount.id, 'INBOX', 1)).attachments.map(a => a.filename);
+      expect(names).toEqual(['a.pdf', 'a (2).pdf']);
+      const contents = [];
+      for (const name of names) {
+        contents.push((await imapService.getAttachmentContent(mockAccount.id, 'INBOX', 1, name)).content.toString());
+      }
+      expect(contents).toEqual(['one', 'two']);
+    });
+
     it('getEmailContent notes winmail.dat', async () => {
       mockInstance.fetchOneMock.mockResolvedValue({ source: Buffer.from('raw'), flags: new Set() });
       vi.mocked(simpleParser).mockResolvedValue({

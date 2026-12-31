@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import tools from 'imapflow/lib/tools.js';
-import { isTnef, listAttachments, TNEF_NOTE } from '../src/utils/attachment-list.js';
+import { isTnef, listAttachments, TNEF_NOTE, uniqueNames } from '../src/utils/attachment-list.js';
 
 const text = { part: '1', type: 'text/plain', parameters: { charset: 'utf-8' } };
 const mixed = (...childNodes: any[]) => ({ type: 'multipart/mixed', childNodes });
@@ -52,8 +52,13 @@ describe('listAttachments', () => {
   });
 });
 
+it('uniqueNames keeps every attachment addressable', () => {
+  expect(uniqueNames(['a.pdf', 'a.pdf', 'a (2).pdf', undefined, undefined, '.env', '.env'])).toEqual(
+    ['a.pdf', 'a (2).pdf', 'a (2) (2).pdf', 'unknown', 'unknown (2)', '.env', '.env (2)']);
+});
+
 describe('isTnef', () => {
-  it.each([['WINMAIL.DAT', ''], ['win.dat', ''], [undefined, 'application/vnd.ms-tnef']])('%s %s', (name, type) => {
+  it.each([['WINMAIL.DAT', ''], ['winmail (2).dat', ''], ['win.dat', ''], [undefined, 'application/vnd.ms-tnef']])('%s %s', (name, type) => {
     expect(isTnef(name as any, type)).toBe(true);
   });
   it('is false for other files', () => {
