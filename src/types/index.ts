@@ -37,6 +37,16 @@ export interface EmailMessage {
   inReplyTo?: string;
   flags: string[];
   customKeywords: string[];
+  /** Attachment names from BODYSTRUCTURE; absent when the server sent no structure (unknown, not "none"). */
+  attachments?: AttachmentInfo[];
+}
+
+export interface AttachmentInfo {
+  filename: string;
+  contentType: string;
+  inline?: boolean;
+  /** Set on winmail.dat (TNEF): its content is not listed. */
+  note?: string;
 }
 
 export type EmailBodyFormat = 'markdown' | 'text' | 'html' | 'auto';
@@ -55,6 +65,8 @@ export interface Attachment {
   contentType: string;
   size: number;
   contentId?: string;
+  /** Set on winmail.dat (TNEF): its content is not listed. */
+  note?: string;
   textContent?: string;
   textContentTruncated?: boolean;
 }

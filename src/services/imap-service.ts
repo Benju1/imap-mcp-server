@@ -3,6 +3,7 @@ import { simpleParser } from 'mailparser';
 import { ImapAccount, EmailMessage, EmailContent, EmailBodyFormat, EmailLocation, Folder, SearchCriteria, SearchOptions, DEFAULT_BODY_MAX_LENGTH, DEFAULT_BODY_FORMAT, isSystemFlag } from '../types/index.js';
 import type { AccountManager } from './account-manager.js';
 import { describeError } from '../utils/error-text.js';
+import { isTnef, listAttachments, TNEF_NOTE } from '../utils/attachment-list.js';
 import { htmlToMarkdown, normalizeWhitespace } from './html-to-markdown.js';
 
 /**
@@ -383,6 +384,7 @@ export class ImapService {
         envelope: true,
         flags: true,
         internalDate: true,
+        bodyStructure: true,
         ...(includeBody ? { source: true } : {}),
       };
 
@@ -400,6 +402,7 @@ export class ImapService {
           inReplyTo: msg.envelope?.inReplyTo,
           flags,
           customKeywords: flags.filter(f => !isSystemFlag(f)),
+          attachments: listAttachments(msg.bodyStructure),
         };
 
         if (!includeBody || !msg.source) {
@@ -494,6 +497,7 @@ export class ImapService {
         envelope: true,
         flags: true,
         internalDate: true,
+        bodyStructure: true,
         ...(includeBody ? { source: true } : {}),
       };
 
@@ -511,6 +515,7 @@ export class ImapService {
           inReplyTo: msg.envelope?.inReplyTo,
           flags,
           customKeywords: flags.filter(f => !isSystemFlag(f)),
+          attachments: listAttachments(msg.bodyStructure),
         };
 
         if (!includeBody || !msg.source) {
@@ -689,6 +694,7 @@ export class ImapService {
           contentType,
           size,
           contentId: att.contentId,
+          ...(isTnef(att.filename, contentType) ? { note: TNEF_NOTE } : {}),
         };
 
         if (!includeAttachmentText || !att?.content) {

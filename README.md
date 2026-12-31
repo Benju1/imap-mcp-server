@@ -335,6 +335,13 @@ Once configured, the IMAP MCP server provides the following tools in Claude:
   > bandwidth and parse cost. Follow up with `imap_get_email` for the specific
   > uids whose bodies you need.
   >
+  > Results (here and in `imap_get_latest_emails`) carry `attachments`
+  > (`filename`, `contentType`, `inline`), read from BODYSTRUCTURE without
+  > fetching the message; a missing field means unknown, not none. A
+  > `winmail.dat` (TNEF, Outlook rich text) carries a `note`, also in
+  > `imap_get_email`: the real attachments are packed inside and not listed.
+  > Download it with `imap_download_attachment` and unpack it yourself.
+  >
   > On some servers a "flagged"/starred message carries a custom keyword (e.g.
   > an Open-Xchange color label or Apple's `$MailFlagBit*`) instead of, or in
   > addition to, the `\Flagged` system flag — after any flagged search, check

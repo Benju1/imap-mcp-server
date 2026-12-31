@@ -927,6 +927,48 @@ describe('ImapService', () => {
     });
   });
 
+  describe('attachment names (winmail.dat)', () => {
+    const winmail = { type: 'application/ms-tnef', disposition: 'attachment', dispositionParameters: { filename: 'winmail.dat' } };
+    const message = (uid: number, bodyStructure?: any) => ({
+      uid, internalDate: new Date('2026-01-01'), envelope: { subject: 'x' }, flags: new Set<string>(), bodyStructure,
+    });
+
+    it.each(['searchEmails', 'getLatestEmails'] as const)('%s lists names from BODYSTRUCTURE and notes winmail.dat', async (method) => {
+      mockInstance.searchMock.mockResolvedValue([1, 2]);
+      mockInstance.fetchMock.mockImplementation(async function* () {
+        yield message(1, { type: 'multipart/mixed', childNodes: [{ type: 'text/plain' }, winmail] });
+        yield message(2);
+      });
+
+      await imapService.connect(mockAccount);
+      const result = method === 'searchEmails'
+        ? await imapService.searchEmails(mockAccount.id, 'INBOX', {})
+        : await imapService.getLatestEmails(mockAccount.id, 'INBOX', 2);
+
+      expect(mockInstance.fetchMock.mock.calls[0][1]).toMatchObject({ bodyStructure: true });
+      expect(result.find(m => m.uid === 1)?.attachments).toEqual([
+        { filename: 'winmail.dat', contentType: 'application/ms-tnef', note: expect.stringContaining('NOT listed') },
+      ]);
+      expect(result.find(m => m.uid === 2)?.attachments).toBeUndefined();
+    });
+
+    it('getEmailContent notes winmail.dat', async () => {
+      mockInstance.fetchOneMock.mockResolvedValue({ source: Buffer.from('raw'), flags: new Set() });
+      vi.mocked(simpleParser).mockResolvedValue({
+        attachments: [
+          { filename: 'winmail.dat', contentType: 'application/ms-tnef', size: 3, content: Buffer.from('abc') },
+          { filename: 'a.pdf', contentType: 'application/pdf', size: 3 },
+        ],
+      } as any);
+
+      await imapService.connect(mockAccount);
+      const result = await imapService.getEmailContent(mockAccount.id, 'INBOX', 1);
+
+      expect(result.attachments[0].note).toContain('NOT listed');
+      expect(result.attachments[1].note).toBeUndefined();
+    });
+  });
+
   describe('getEmailContent', () => {
     const mockedSimpleParser = vi.mocked(simpleParser);
 
